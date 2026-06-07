@@ -346,7 +346,7 @@ SmartBI empowers organizations to:
 
 ## Author
 
-**Ayush Upadhyay**
+** Garima Upadhyay **
 
 *Software Engineering | Business Intelligence | Machine Learning*
 
