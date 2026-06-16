@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AICW Retail BI Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', -apple-system, sans-serif;
+    background: #F3F2F1;
+    color: #252423;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Top toolbar (mimics Power BI ribbon) ── */
+  .pbi-toolbar {
+    background: #252423;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 36px;
+    flex-shrink: 0;
+  }
+  .pbi-toolbar-left { display: flex; align-items: center; gap: 20px; }
+  .pbi-toolbar-title { color: #fff; font-size: 12px; font-weight: 400; opacity: 0.9; }
+  .pbi-toolbar-tab { color: #ccc; font-size: 12px; cursor: pointer; padding: 0 4px; }
+  .pbi-toolbar-tab.active { color: #fff; border-bottom: 2px solid #118DFF; padding-bottom: 2px; }
+  .pbi-saved { color: #aaa; font-size: 11px; }
+  .pbi-share-btn {
+    background: #118DFF; color: #fff; border: none; border-radius: 3px;
+    padding: 4px 12px; font-size: 12px; cursor: pointer; font-family: inherit;
+  }
+
+  /* ── Canvas area ── */
+  .canvas-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+
+  /* ── Dashboard page ── */
+  .db-page {
+    display: none;
+    flex-direction: column;
+    flex: 1;
+    padding: 10px 12px 60px;
+    gap: 8px;
+  }
+  .db-page.active { display: flex; }
+
+  /* ── Page title ── */
+  .page-title {
+    text-align: center;
+    font-size: 22px;
+    font-weight: 700;
+    font-style: italic;
+    color: #252423;
+    letter-spacing: 0.04em;
+    padding: 6px 0 4px;
+    font-family: 'Georgia', serif;
+  }
+
+  /* ── KPI row ── */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+  }
+  .kpi-card {
+    background: #fff;
+    border: 1px solid #d1d1d1;
+    border-radius: 2px;
+    padding: 12px 14px 10px;
+    position: relative;
+  }
+  .kpi-card-title {
+    font-size: 12px;
+    font-weight: 700;
+    font-style: italic;
+    color: #252423;
+    line-height: 1.2;
+    margin-bottom: 6px;
+    font-family: 'Georgia', serif;
+  }
+  .kpi-card-value {
+    font-size: 28px;
+    font-weight: 300;
+    color: #252423;
+    line-height: 1;
+    margin-bottom: 4px;
+    letter-spacing: -0.5px;
+  }
+  .kpi-card-sub {
+    font-size: 11px;
+    color: #888;
+  }
+  .kpi-dots {
+    position: absolute; top: 8px; right: 8px;
+    color: #bbb; font-size: 16px; cursor: pointer;
+  }
+
+  /* ── Charts grid ── */
+  .charts-row {
+    display: grid;
+    gap: 6px;
+  }
+  .charts-row-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .charts-row-3c { grid-template-columns: 1.1fr 1.1fr 0.8fr; }
+  .charts-row-2 { grid-template-columns: 1fr 1fr; }
+
+  .chart-card {
+    background: #fff;
+    border: 1px solid #d1d1d1;
+    border-radius: 2px;
+    padding: 10px 12px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .chart-card-title {
+    font-size: 12px;
+    font-weight: 700;
+    font-style: italic;
+    color: #252423;
+    margin-bottom: 6px;
+    font-family: 'Georgia', serif;
+    flex-shrink: 0;
+  }
+  .chart-inner {
+    flex: 1;
+    position: relative;
+    min-height: 0;
+  }
+  .chart-dots {
+    position: absolute; top: 8px; right: 8px;
+    color: #bbb; font-size: 16px; cursor: pointer;
+  }
+
+  /* ── Insights panel ── */
+  .insights-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 2px;
+    flex: 1;
+    overflow: hidden;
+  }
+  .insight-chip {
+    background: #118DFF;
+    color: #fff;
+    border-radius: 3px;
+    padding: 7px 10px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: background 0.15s;
+    line-height: 1.3;
+  }
+  .insight-chip:hover { background: #0078d4; }
+  .insight-chip.neutral { background: #F0F0F0; color: #444; }
+  .insights-header {
+    font-size: 11px;
+    color: #666;
+    margin-bottom: 2px;
+  }
+
+  /* ── Donut legend ── */
+  .donut-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+  }
+  .donut-canvas-wrap {
+    flex: 1;
+    position: relative;
+    height: 160px;
+  }
+  .donut-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 11px;
+    color: #444;
+    flex-shrink: 0;
+  }
+  .legend-dot {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+
+  /* ── Region gap chart label ── */
+  .region-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #888;
+    padding: 0 2px;
+    margin-top: 4px;
+  }
+
+  /* ── Heatmap table ── */
+  .heatmap-wrap { overflow-x: auto; flex: 1; }
+  .heatmap-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  .heatmap-table th {
+    background: #f8f8f8; padding: 4px 6px;
+    text-align: center; font-weight: 600;
+    border: 1px solid #e8e8e8; font-size: 10px; color: #444;
+  }
+  .heatmap-table td {
+    padding: 4px 6px; text-align: center;
+    border: 1px solid #e8e8e8; font-size: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Bottom tab bar ── */
+  .tab-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: #252423;
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 8px;
+    gap: 2px;
+    z-index: 100;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    background: #3b3a39;
+    color: #ccc;
+    border: none;
+    border-radius: 3px 3px 0 0;
+    padding: 5px 14px;
+    font-size: 11px;
+    cursor: pointer;
+    font-family: 'Segoe UI', sans-serif;
+    white-space: nowrap;
+    height: 28px;
+    transition: background 0.1s;
+    flex-shrink: 0;
+  }
+  .tab-btn:hover { background: #4a4948; }
+  .tab-btn.active {
+    background: #F3F2F1;
+    color: #252423;
+    font-weight: 600;
+  }
+  .tab-add {
+    background: #555;
+    color: #aaa;
+    border: none;
+    border-radius: 50%;
+    width: 22px; height: 22px;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    margin-left: 4px;
+    flex-shrink: 0;
+    font-family: inherit;
+  }
+
+  /* ── Page 2: Category deep dive ── */
+  .full-chart-card {
+    background: #fff;
+    border: 1px solid #d1d1d1;
+    border-radius: 2px;
+    padding: 12px 14px;
+    flex: 1;
+  }
+  .legend-row-h {
+    display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px;
+  }
+  .legend-item-h {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 11px; color: #555;
+  }
+  .legend-sq { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  /* ── Page 3: Regional ── */
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .data-table th {
+    background: #F8F8F8; padding: 7px 10px; text-align: left;
+    font-weight: 600; font-size: 11px; color: #555;
+    border-bottom: 2px solid #E0E0E0;
+  }
+  .data-table td {
+    padding: 7px 10px; border-bottom: 1px solid #F0F0F0; color: #252423;
+  }
+  .data-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-mini { height: 6px; border-radius: 3px; display: inline-block; }
+  .badge-pos { background: #DFF6DD; color: #107C10; font-size: 10px; padding: 2px 6px; border-radius: 10px; font-weight: 600; }
+  .badge-neg { background: #FDE7E9; color: #A4262C; font-size: 10px; padding: 2px 6px; border-radius: 10px; font-weight: 600; }
+
+  /* ── Page 4: Trends ── */
+  .yoy-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .yoy-table th { background: #F8F8F8; padding: 6px 8px; text-align: center; font-weight: 600; font-size: 10px; color: #555; border-bottom: 1px solid #E0E0E0; }
+  .yoy-table td { padding: 5px 8px; text-align: center; border-bottom: 1px solid #F5F5F5; font-size: 11px; }
+
+  /* ── Page 5: Segment ── */
+  .seg-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .seg-stat {
+    background: #fff; border: 1px solid #d1d1d1; border-radius: 2px;
+    padding: 12px 14px; text-align: center;
+  }
+  .seg-stat-label { font-size: 11px; color: #666; font-style: italic; font-family: Georgia, serif; }
+  .seg-stat-val { font-size: 26px; font-weight: 300; color: #252423; margin-top: 2px; }
+  .seg-stat-sub { font-size: 10px; color: #888; margin-top: 2px; }
+
+  @media (max-width: 900px) {
+    .kpi-row { grid-template-columns: repeat(3, 1fr); }
+    .charts-row-3, .charts-row-3c { grid-template-columns: 1fr; }
+    .charts-row-2 { grid-template-columns: 1fr; }
+    .seg-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Power BI style top bar -->
+<div class="pbi-toolbar">
+  <div class="pbi-toolbar-left">
+    <span class="pbi-toolbar-title">Final Dashboard</span>
+    <span class="pbi-saved" style="font-size:11px; color:#aaa;">Last saved: Today at 2:10 PM</span>
+  </div>
+  <div style="display:flex; align-items:center; gap:12px;">
+    <span style="color:#aaa; font-size:12px;">AICW Commerce · BI &amp; Analytics Track</span>
+    <button class="pbi-share-btn">&#10514; Share</button>
+  </div>
+</div>
+
+<div class="canvas-wrap">
+
+<!-- ═══════════════════════════════════════════════
+     PAGE 1: EXECUTIVE SUMMARY
+════════════════════════════════════════════════ -->
+<div class="db-page active" id="page-exec">
+  <div class="page-title">EXECUTIVE SUMMARY</div>
+
+  <!-- KPI Cards -->
+  <div class="kpi-row">
+    <div class="kpi-card">
+      <div class="kpi-card-title">Total<br>Revenue</div>
+      <div class="kpi-card-value">₹2.79Cr</div>
+      <div class="kpi-card-sub">Sum of Sales</div>
+      <span class="kpi-dots">···</span>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-card-title">Total Profit</div>
+      <div class="kpi-card-value">₹49.4L</div>
+      <div class="kpi-card-sub">Sum of Profit</div>
+      <span class="kpi-dots">···</span>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-card-title">Total Orders</div>
+      <div class="kpi-card-value">500</div>
+      <div class="kpi-card-sub">Count of Order_ID</div>
+      <span class="kpi-dots">···</span>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-card-title">Average Order Value</div>
+      <div class="kpi-card-value">₹55.9K</div>
+      <div class="kpi-card-sub">Average of Sales</div>
+      <span class="kpi-dots">···</span>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-card-title">Profit Margin</div>
+      <div class="kpi-card-value">17.66%</div>
+      <div class="kpi-card-sub">Above 15% industry avg</div>
+      <span class="kpi-dots">···</span>
+    </div>
+  </div>
+
+  <!-- Charts Row 1: 3 columns -->
+  <div class="charts-row charts-row-3c" style="flex:1; min-height:0;">
+
+    <!-- Average Sales by Category -->
+    <div class="chart-card">
+      <div class="chart-card-title">Average Sales by Category</div>
+      <div class="chart-inner" style="height:190px;">
+        <canvas id="c_avgSaleCat" role="img" aria-label="Horizontal bar chart of average sales by category">Average sales per category.</canvas>
+      </div>
+      <div style="font-size:10px; color:#888; text-align:center; margin-top:4px;">Average of Sales (₹)</div>
+      <span class="chart-dots">···</span>
+    </div>
+
+    <!-- CTC vs In-Hand (Revenue vs Profit) -->
+    <div class="chart-card">
+      <div class="chart-card-title">Revenue vs Profit by Category</div>
+      <div class="legend-row-h" style="margin-bottom:4px;">
+        <span class="legend-item-h"><span class="legend-sq" style="background:#118DFF"></span>Avg of Revenue</span>
+        <span class="legend-item-h"><span class="legend-sq" style="background:#12239E"></span>Avg of Profit</span>
+      </div>
+      <div class="chart-inner" style="height:168px;">
+        <canvas id="c_revProfit" role="img" aria-label="Grouped bar chart of revenue and profit by category">Revenue and profit comparison.</canvas>
+      </div>
+      <div style="font-size:10px; color:#888; text-align:center; margin-top:4px;">Category</div>
+      <span class="chart-dots">···</span>
+    </div>
+
+    <!-- AI Insights panel -->
+    <div class="chart-card">
+      <div class="chart-card-title">Key Insights</div>
+      <div class="insights-panel">
+        <div class="insights-header">Top findings from your data</div>
+        <div class="insight-chip">Technology leads: 42.9% revenue share</div>
+        <div class="insight-chip">East region: highest margin at 19.5%</div>
+        <div class="insight-chip">Home Office: best segment margin 18.8%</div>
+        <div class="insight-chip">Q4 = ~30% of annual revenue</div>
+        <div class="insight-chip">Same Day shipping: premium justified at 18.5%</div>
+        <div class="insight-chip neutral">Avg discount 9.72% — healthy range</div>
+      </div>
+      <span class="chart-dots">···</span>
+    </div>
+  </div>
+
+  <!-- Charts Row 2 -->
+  <div class="charts-row charts-row-2" style="flex:1; min-height:0;">
+
+    <!-- Region Revenue (like "Gender Gap" bar) -->
+    <div class="chart-card">
+      <div class="chart-card-title">Revenue by Region</div>
+      <div class="chart-inner" style="height:170px;">
+        <canvas id="c_regionRev" role="img" aria-label="Bar chart of revenue by region">Regional revenue breakdown.</canvas>
+      </div>
+      <div class="region-label-row">
+        <span>₹0</span><span>Region</span><span>₹65L</span>
+      </div>
+      <span class="chart-dots">···</span>
+    </div>
+
+    <!-- Orders by Category (donut) -->
+    <div class="chart-card">
+      <div class="chart-card-title">Revenue share by Category</div>
+      <div class="donut-wrap">
+        <div class="donut-canvas-wrap">
+          <canvas id="c_catDonut" role="img" aria-label="Donut chart showing revenue share by category">Category revenue share.</canvas>
+        </div>
+        <div class="donut-legend">
+          <div><span class="legend-dot" style="background:#118DFF"></span>Technology</div>
+          <div><span class="legend-dot" style="background:#12239E"></span>Furniture</div>
+          <div><span class="legend-dot" style="background:#E66C37"></span>Electronics</div>
+          <div><span class="legend-dot" style="background:#6B007B"></span>Clothing</div>
+          <div><span class="legend-dot" style="background:#E044A7"></span>Office Supplies</div>
+          <div style="margin-top:6px; font-size:10px; color:#888;">
+            <div>Tech: 42.9%</div>
+            <div>Furn: 25.4%</div>
+            <div>Elec: 22.8%</div>
+            <div>Clth: 6.1%</div>
+            <div>OfficeSup: 2.8%</div>
+          </div>
+        </div>
+      </div>
+      <span class="chart-dots">···</span>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     PAGE 2: SALES DEEP DIVE
+════════════════════════════════════════════════ -->
+<div class="db-page" id="page-sales">
+  <div class="page-title">SALES DEEP DIVE</div>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; flex:1;">
+    <div class="chart-card" style="display:flex; flex-direction:column;">
+      <div class="chart-card-title">Revenue trend — 2022 vs 2023 vs 2024</div>
+      <div class="legend-row-h">
+        <span class="legend-item-h"><span class="legend-sq" style="background:#118DFF"></span>2022</span>
+        <span class="legend-item-h"><span class="legend-sq" style="background:#E66C37; border:1px dashed #E66C37"></span>2023</span>
+        <span class="legend-item-h"><span class="legend-sq" style="background:#12239E"></span>2024</span>
+      </div>
+      <div class="chart-inner" style="height:220px;">
+        <canvas id="c_trendLine" role="img" aria-label="Line chart of monthly revenue 2022-2024">Monthly revenue trend 3 years.</canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-title">Revenue &amp; Profit — Category × Region heatmap</div>
+      <div class="heatmap-wrap">
+        <table class="heatmap-table" id="heatTable"></table>
+      </div>
+    </div>
+    <div class="chart-card" style="grid-column: span 2;">
+      <div class="chart-card-title">Sub-category revenue detail</div>
+      <div class="chart-inner" style="height:160px;">
+        <canvas id="c_subcat" role="img" aria-label="Bar chart of revenue by product category">Revenue by category bars.</canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     PAGE 3: PROFIT ANALYSIS
+════════════════════════════════════════════════ -->
+<div class="db-page" id="page-profit">
+  <div class="page-title">PROFIT ANALYSIS</div>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; flex:1;">
+    <div class="chart-card">
+      <div class="chart-card-title">Profit margin % by category</div>
+      <div class="chart-inner" style="height:200px;">
+        <canvas id="c_marginCat" role="img" aria-label="Bar chart of profit margin by category">Profit margin comparison.</canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-title">Profit margin % by region</div>
+      <div class="chart-inner" style="height:200px;">
+        <canvas id="c_marginReg" role="img" aria-label="Bar chart of profit margin by region">Regional margin comparison.</canvas>
+      </div>
+    </div>
+    <div class="chart-card" style="grid-column: span 2;">
+      <div class="chart-card-title">Regional profit summary</div>
+      <table class="data-table">
+        <thead>
+          <tr><th>Region</th><th>Revenue (₹)</th><th>Profit (₹)</th><th>Margin %</th><th>Revenue share</th><th>vs avg</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>North</td><td class="num">63,83,943</td><td class="num">10,35,847</td><td class="num">16.2%</td><td class="num"><span class="bar-mini" style="width:100px; background:#118DFF; opacity:0.85"></span> 22.8%</td><td class="num"><span class="badge-neg">–1.46pp</span></td></tr>
+          <tr><td>Central</td><td class="num">63,05,835</td><td class="num">10,54,432</td><td class="num">16.7%</td><td class="num"><span class="bar-mini" style="width:99px; background:#118DFF; opacity:0.80"></span> 22.6%</td><td class="num"><span class="badge-neg">–0.96pp</span></td></tr>
+          <tr><td>West</td><td class="num">58,98,106</td><td class="num">10,61,930</td><td class="num">18.0%</td><td class="num"><span class="bar-mini" style="width:92px; background:#118DFF; opacity:0.75"></span> 21.1%</td><td class="num"><span class="badge-pos">+0.34pp</span></td></tr>
+          <tr><td>South</td><td class="num">55,41,889</td><td class="num">10,39,656</td><td class="num">18.8%</td><td class="num"><span class="bar-mini" style="width:87px; background:#118DFF; opacity:0.70"></span> 19.8%</td><td class="num"><span class="badge-pos">+1.14pp</span></td></tr>
+          <tr><td><strong>East</strong></td><td class="num">38,16,234</td><td class="num">7,43,940</td><td class="num"><strong>19.5%</strong></td><td class="num"><span class="bar-mini" style="width:60px; background:#118DFF; opacity:0.60"></span> 13.7%</td><td class="num"><span class="badge-pos">+1.84pp</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     PAGE 4: TIME INTELLIGENCE
+════════════════════════════════════════════════ -->
+<div class="db-page" id="page-time">
+  <div class="page-title">TIME INTELLIGENCE</div>
+  <div style="display:flex; flex-direction:column; gap:8px; flex:1;">
+    <div class="chart-card" style="flex:1.2;">
+      <div class="chart-card-title">YoY revenue growth % by month</div>
+      <div class="legend-row-h">
+        <span class="legend-item-h"><span class="legend-sq" style="background:#118DFF"></span>2022 → 2023</span>
+        <span class="legend-item-h"><span class="legend-sq" style="background:#E66C37"></span>2023 → 2024</span>
+      </div>
+      <div class="chart-inner" style="height:200px;">
+        <canvas id="c_yoy" role="img" aria-label="YoY growth bar chart by month">Year-over-year growth rates.</canvas>
+      </div>
+    </div>
+    <div class="chart-card" style="flex:1;">
+      <div class="chart-card-title">Monthly revenue table (₹ Lakhs)</div>
+      <div style="overflow-x:auto;">
+        <table class="yoy-table" id="monthTableFull"></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     PAGE 5: SEGMENT & SHIPPING
+════════════════════════════════════════════════ -->
+<div class="db-page" id="page-seg">
+  <div class="page-title">SEGMENT &amp; SHIPPING ANALYSIS</div>
+  <div class="seg-grid">
+    <div class="seg-stat">
+      <div class="seg-stat-label">Consumer Revenue</div>
+      <div class="seg-stat-val">₹98.4L</div>
+      <div class="seg-stat-sub">Margin: 17.2%</div>
+    </div>
+    <div class="seg-stat">
+      <div class="seg-stat-label">Corporate Revenue</div>
+      <div class="seg-stat-val">₹91.4L</div>
+      <div class="seg-stat-sub">Margin: 17.0%</div>
+    </div>
+    <div class="seg-stat">
+      <div class="seg-stat-label">Home Office Revenue</div>
+      <div class="seg-stat-val">₹89.6L</div>
+      <div class="seg-stat-sub">Margin: 18.8% ▲ Best</div>
+    </div>
+  </div>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; flex:1;">
+    <div class="chart-card">
+      <div class="chart-card-title">Revenue &amp; Profit by Customer Segment</div>
+      <div class="legend-row-h">
+        <span class="legend-item-h"><span class="legend-sq" style="background:#118DFF"></span>Revenue</span>
+        <span class="legend-item-h"><span class="legend-sq" style="background:#12239E"></span>Profit</span>
+      </div>
+      <div class="chart-inner" style="height:200px;">
+        <canvas id="c_segBar" role="img" aria-label="Grouped bar chart of segment revenue and profit">Segment revenue and profit.</canvas>
+      </div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-card-title">Profit Margin % by Shipping Mode</div>
+      <div class="chart-inner" style="height:200px;">
+        <canvas id="c_shipMargin" role="img" aria-label="Bar chart of margin by shipping mode">Shipping mode profit margin.</canvas>
+      </div>
+      <div style="margin-top:10px; font-size:11px; color:#666;">
+        <div style="margin-bottom:4px;"><strong>Same Day:</strong> ₹73.9L rev · 18.5% margin · 132 orders</div>
+        <div style="margin-bottom:4px;"><strong>First Class:</strong> ₹71.6L rev · 17.9% margin · 128 orders</div>
+        <div style="margin-bottom:4px;"><strong>Second Class:</strong> ₹61.3L rev · 17.3% margin · 110 orders</div>
+        <div><strong>Standard:</strong> ₹72.6L rev · 16.9% margin · 130 orders</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- end canvas-wrap -->
+
+<!-- Bottom Tab Bar -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchPage('exec', this)">Executive Summary</button>
+  <button class="tab-btn" onclick="switchPage('sales', this)">Sales Deep Dive</button>
+  <button class="tab-btn" onclick="switchPage('profit', this)">Profit Analysis</button>
+  <button class="tab-btn" onclick="switchPage('time', this)">Time Intelligence</button>
+  <button class="tab-btn" onclick="switchPage('seg', this)">Segment &amp; Shipping</button>
+  <button class="tab-add">+</button>
+</div>
+
+<script>
+const PBI_BLUE    = '#118DFF';
+const PBI_NAVY    = '#12239E';
+const PBI_ORANGE  = '#E66C37';
+const PBI_PURPLE  = '#6B007B';
+const PBI_PINK    = '#E044A7';
+const PBI_TEAL    = '#744EC2';
+const GRID_COLOR  = 'rgba(0,0,0,0.06)';
+const TICK_COLOR  = '#888';
+const CAT_COLORS  = [PBI_BLUE, PBI_NAVY, PBI_ORANGE, PBI_PURPLE, PBI_PINK];
+const REG_COLORS  = [PBI_BLUE, PBI_NAVY, PBI_ORANGE, PBI_PURPLE, PBI_TEAL];
+
+const baseScales = {
+  x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: { size: 10 } } },
+  y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: { size: 10 } } }
+};
+
+function switchPage(id, btn) {
+  document.querySelectorAll('.db-page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  btn.classList.add('active');
+  if (!window._built) window._built = {};
+  if (!window._built[id]) { buildPage(id); window._built[id] = true; }
+}
+
+function buildPage(id) {
+  if (id === 'sales')  buildSalesPage();
+  if (id === 'profit') buildProfitPage();
+  if (id === 'time')   buildTimePage();
+  if (id === 'seg')    buildSegPage();
+}
+
+// ── EXECUTIVE PAGE charts ────────────────────────────
+const catLabels   = ['Technology','Furniture','Electronics','Clothing','Office\nSupplies'];
+const catLabShort = ['Tech','Furn','Elec','Clth','OfficeSup'];
+const catRev = [11989898, 7096774, 6376749, 1703692, 778893];
+const catProf= [2178187, 1267955, 1064880, 292210, 132573];
+
+// Avg sales by category (horizontal bar — like "Avg Salary by Dept")
+const avgSales = catRev.map((r, i) => {
+  const orders = [214, 127, 114, 30, 15]; // approx per category
+  return Math.round(r / orders[i]);
+});
+
+new Chart(document.getElementById('c_avgSaleCat'), {
+  type: 'bar',
+  data: {
+    labels: catLabShort,
+    datasets: [{ data: avgSales.map(v => Math.round(v/1000)), backgroundColor: PBI_BLUE, borderRadius: 2, barThickness: 18 }]
+  },
+  options: {
+    indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ₹' + c.raw + 'K' } } },
+    scales: {
+      x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: { size: 10 }, callback: v => v + 'K' } },
+      y: { grid: { display: false }, ticks: { color: TICK_COLOR, font: { size: 11 } } }
+    }
+  }
+});
+
+new Chart(document.getElementById('c_revProfit'), {
+  type: 'bar',
+  data: {
+    labels: catLabShort,
+    datasets: [
+      { label: 'Avg of Revenue', data: catRev.map(v => +(v/100000).toFixed(1)), backgroundColor: PBI_BLUE, borderRadius: 2, barThickness: 14 },
+      { label: 'Avg of Profit',  data: catProf.map(v => +(v/100000).toFixed(1)), backgroundColor: PBI_NAVY, borderRadius: 2, barThickness: 14 }
+    ]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ₹' + c.raw + 'L' } } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: TICK_COLOR, font: { size: 10 } } },
+      y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: { size: 10 }, callback: v => v + 'L' } }
+    }
+  }
+});
+
+new Chart(document.getElementById('c_regionRev'), {
+  type: 'bar',
+  data: {
+    labels: ['North','Central','West','South','East'],
+    datasets: [{ data: [63.8, 63.1, 59.0, 55.4, 38.2], backgroundColor: REG_COLORS, borderRadius: 2, barThickness: 22 }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ₹' + c.raw + 'L' } } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: TICK_COLOR, font: { size: 10 } } },
+      y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: { size: 10 }, callback: v => '₹' + v + 'L' } }
+    }
+  }
+});
+
+new Chart(document.getElementById('c_catDonut'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Technology','Furniture','Electronics','Clothing','Office Supplies'],
+    datasets: [{ data: [11989898,7096774,6376749,1703692,778893], backgroundColor: CAT_COLORS, borderWidth: 2, borderColor: '#fff' }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false, cutout: '58%',
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' ' + c.label + ': ₹' + (c.raw/100000).toFixed(1) + 'L' } } }
+  }
+});
+
+// ── SALES PAGE ────────────────────────────
+function buildSalesPage() {
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const r2022 = [4.44,3.08,11.77,12.60,11.09,3.98,7.21,5.48,5.92,13.05,11.11,5.11];
+  const r2023 = [4.10,6.50,8.59,3.86,6.30,8.07,4.82,8.03,7.21,10.53,6.73,12.34];
+  const r2024 = [4.70,9.17,9.18,15.52,8.75,5.55,6.67,14.61,9.34,4.26,6.43,3.37];
+
+  new Chart(document.getElementById('c_trendLine'), {
+    type: 'line',
+    data: { labels: months, datasets: [
+      { label: '2022', data: r2022, borderColor: PBI_BLUE, backgroundColor:'transparent', tension:0.3, pointRadius:3, pointBackgroundColor: PBI_BLUE, borderWidth:2 },
+      { label: '2023', data: r2023, borderColor: PBI_ORANGE, backgroundColor:'transparent', tension:0.3, pointRadius:3, pointBackgroundColor: PBI_ORANGE, borderDash:[5,3], borderWidth:2 },
+      { label: '2024', data: r2024, borderColor: PBI_NAVY, backgroundColor:'transparent', tension:0.3, pointRadius:3, pointBackgroundColor: PBI_NAVY, borderWidth:2 }
+    ]},
+    options: { responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false} },
+      scales: { x:{ grid:{color:GRID_COLOR}, ticks:{color:TICK_COLOR,font:{size:10},autoSkip:false,maxRotation:0} }, y:{ grid:{color:GRID_COLOR}, ticks:{color:TICK_COLOR,font:{size:10},callback:v=>'₹'+v+'L'} } } }
+  });
+
+  // Heatmap table
+  const heatData = [
+    ['Technology', [31.77,14.87,24.65,19.69,28.92]],
+    ['Furniture',  [13.80,10.82,15.26,19.38,11.71]],
+    ['Electronics',[12.01, 8.71,19.36,10.77,12.92]],
+    ['Clothing',   [ 3.88, 2.72, 2.92, 3.92, 3.59]],
+    ['Office Sup.',[ 1.60, 1.05, 1.65, 1.66, 1.83]],
+  ];
+  const regions = ['Central','East','North','South','West'];
+  const maxV = 31.77;
+  const tbl = document.getElementById('heatTable');
+  let html = '<thead><tr><th>Category</th>' + regions.map(r=>`<th>${r}</th>`).join('') + '<th>Total</th></tr></thead><tbody>';
+  heatData.forEach(([cat, vals]) => {
+    const total = vals.reduce((a,b)=>a+b,0).toFixed(1);
+    html += `<tr><td style="text-align:left;font-weight:600;">${cat}</td>` +
+      vals.map(v => {
+        const intensity = v/maxV;
+        const bg = `rgba(17,141,255,${(intensity*0.6+0.08).toFixed(2)})`;
+        const col = intensity > 0.45 ? '#fff' : '#252423';
+        return `<td style="background:${bg};color:${col};font-weight:${intensity>0.45?'600':'400'}">₹${v}L</td>`;
+      }).join('') +
+      `<td style="font-weight:600;">₹${total}L</td></tr>`;
+  });
+  tbl.innerHTML = html + '</tbody>';
+
+  new Chart(document.getElementById('c_subcat'), {
+    type: 'bar',
+    data: {
+      labels: catLabShort,
+      datasets: [{ data: catRev.map(v=>(v/100000).toFixed(1)), backgroundColor: CAT_COLORS, borderRadius:3 }]
+    },
+    options: { responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{grid:{display:false},ticks:{color:TICK_COLOR,font:{size:11}}}, y:{grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},callback:v=>'₹'+v+'L'}} } }
+  });
+}
+
+// ── PROFIT PAGE ────────────────────────────
+function buildProfitPage() {
+  new Chart(document.getElementById('c_marginCat'), {
+    type: 'bar',
+    data: { labels: catLabShort, datasets:[{ data:[18.2,17.9,16.7,17.2,17.0], backgroundColor:CAT_COLORS, borderRadius:3 }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.raw+'%'}}},
+      scales:{ x:{grid:{display:false},ticks:{color:TICK_COLOR,font:{size:11}}}, y:{min:15,max:20,grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},callback:v=>v+'%'}} } }
+  });
+  new Chart(document.getElementById('c_marginReg'), {
+    type: 'bar',
+    data: { labels:['North','Central','West','South','East'], datasets:[{ data:[16.2,16.7,18.0,18.8,19.5], backgroundColor:REG_COLORS, borderRadius:3 }] },
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.raw+'%'}}},
+      scales:{ x:{grid:{display:false},ticks:{color:TICK_COLOR,font:{size:11}}}, y:{min:14,max:22,grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},callback:v=>v+'%'}} } }
+  });
+}
+
+// ── TIME PAGE ────────────────────────────
+function buildTimePage() {
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const r22 = [443801,308236,1176651,1259752,1108765,397778,721150,547718,591843,1305285,1110952,510662];
+  const r23 = [409971,650269,859004,385653,630022,807106,482227,802668,720847,1052715,673127,1234013];
+  const r24 = [469600,917125,918340,1552050,875389,555278,667415,1460610,933946,426031,642838,337168];
+  const yoy2223 = r22.map((v,i) => +((r23[i]-v)/v*100).toFixed(1));
+  const yoy2324 = r23.map((v,i) => +((r24[i]-v)/v*100).toFixed(1));
+
+  new Chart(document.getElementById('c_yoy'), {
+    type: 'bar',
+    data: { labels: months, datasets:[
+      { label:'22→23', data:yoy2223, backgroundColor:yoy2223.map(v=>v>=0?PBI_BLUE+'CC':PBI_BLUE+'55'), borderRadius:2, barThickness:12 },
+      { label:'23→24', data:yoy2324, backgroundColor:yoy2324.map(v=>v>=0?PBI_ORANGE+'CC':PBI_ORANGE+'55'), borderRadius:2, barThickness:12 }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+      scales:{ x:{grid:{display:false},ticks:{color:TICK_COLOR,font:{size:10},autoSkip:false,maxRotation:0}}, y:{grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},callback:v=>v+'%'}} } }
+  });
+
+  // Monthly table
+  const tbl = document.getElementById('monthTableFull');
+  let html = `<thead><tr><th>Month</th><th>2022 (₹L)</th><th>2023 (₹L)</th><th>2024 (₹L)</th><th>YoY 22→23</th><th>YoY 23→24</th></tr></thead><tbody>`;
+  months.forEach((m,i) => {
+    const g1 = yoy2223[i]; const g2 = yoy2324[i];
+    html += `<tr>
+      <td>${m}</td>
+      <td style="text-align:right">₹${(r22[i]/100000).toFixed(2)}L</td>
+      <td style="text-align:right">₹${(r23[i]/100000).toFixed(2)}L</td>
+      <td style="text-align:right">₹${(r24[i]/100000).toFixed(2)}L</td>
+      <td style="text-align:center"><span class="${g1>=0?'badge-pos':'badge-neg'}">${g1>=0?'+':''}${g1}%</span></td>
+      <td style="text-align:center"><span class="${g2>=0?'badge-pos':'badge-neg'}">${g2>=0?'+':''}${g2}%</span></td>
+    </tr>`;
+  });
+  tbl.innerHTML = html + '</tbody>';
+}
+
+// ── SEGMENT PAGE ────────────────────────────
+function buildSegPage() {
+  new Chart(document.getElementById('c_segBar'), {
+    type: 'bar',
+    data: { labels:['Consumer','Corporate','Home Office'],
+      datasets:[
+        { label:'Revenue', data:[98.4,91.4,89.6], backgroundColor:PBI_BLUE, borderRadius:3, barThickness:20 },
+        { label:'Profit',  data:[16.97,15.55,16.84], backgroundColor:PBI_NAVY, borderRadius:3, barThickness:20 }
+      ]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' ₹'+c.raw+'L'}}},
+      scales:{ x:{grid:{display:false},ticks:{color:TICK_COLOR,font:{size:11}}}, y:{grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},callback:v=>'₹'+v+'L'}} } }
+  });
+  new Chart(document.getElementById('c_shipMargin'), {
+    type: 'bar',
+    data: { labels:['Same Day','First Class','Second Class','Standard Class'],
+      datasets:[{ data:[18.5,17.9,17.3,16.9], backgroundColor:[PBI_TEAL,PBI_BLUE,PBI_ORANGE,PBI_NAVY], borderRadius:3 }]},
+    options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' '+c.raw+'%'}}},
+      scales:{ x:{grid:{display:false},ticks:{color:TICK_COLOR,font:{size:10}}}, y:{min:15,max:20,grid:{color:GRID_COLOR},ticks:{color:TICK_COLOR,font:{size:10},callback:v=>v+'%'}} } }
+  });
+}
+</script>
+</body>
+</html>
